@@ -129,8 +129,8 @@ implicitly. Bed-clear requires cleanup state and explicit physical-clear input.
 See [extended control setup and limits](docs/ULTITUNER_AND_AUDIO.md).
 
 `printer_microphone_status` is read-only and never starts recording.
-`printer_audio_capture` captures a bounded 1â€“30 second WAV. The separate
-`printer_av_capture` action saves 1â€“60 seconds of combined video/audio through a
+`printer_audio_capture` captures a bounded 1–30 second WAV. The separate
+`printer_av_capture` action saves 1–60 seconds of combined video/audio through a
 user-configured capture helper. Synchronization is approximate, not hardware
 synchronized. No microphone service is installed on the printer automatically.
 Optional original [S5 media source and deployment contract](contrib/s5-media/README.md)

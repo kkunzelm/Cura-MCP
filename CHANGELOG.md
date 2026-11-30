@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.14 â€” November 30, 2026
+## 0.1.14 — November 30, 2026
 
 - Support Cura 5.14 lazy dialog-factory project loading without a summary UI;
   retain same-machine validation and restore per-read hooks on success/failure.

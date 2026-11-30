@@ -42,8 +42,8 @@ not a complete local AV orchestrator. Without your local orchestrator configured
 - `ultituner_operation`: rechecks state immediately before writing, saves original
   bytes/modes in `/root/ultituner-mcp-backups`, and performs only the allowlisted action.
 - `printer_microphone_status`: reads same-origin `/microphone/status`, no capture.
-- `printer_audio_capture`: 1â€“30 seconds, inline finite WAV from shared HTTP PCM.
-- `printer_av_capture`: separate 1â€“60 second local combined capture action.
+- `printer_audio_capture`: 1–30 seconds, inline finite WAV from shared HTTP PCM.
+- `printer_av_capture`: separate 1–60 second local combined capture action.
 
 Temperature/cooldown edits can allow release while the bed is hot. Bed-clear may
 release the next queued job; it requires cleanup state and `bed_is_clear: true`.

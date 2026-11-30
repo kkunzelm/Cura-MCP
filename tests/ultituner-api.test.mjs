@@ -27,5 +27,5 @@ test('helper rejects printing without a confirmation token being issued',async()
 test('AV recording uses separate bounded capture action',async()=>{
  let call;const h=createUltiTunerHandler({origin:()=> 'http://printer.invalid',invoke:async a=>{call=a;return {output_directory:'local-artifact'};}});
  await h('printer_av_capture',{duration_seconds:4});assert.equal(call.operation,'capture_av');assert.equal(call.duration_seconds,4);
- await assert.rejects(()=>h('printer_av_capture',{duration_seconds:61}),/1â€“60/);
+ await assert.rejects(()=>h('printer_av_capture',{duration_seconds:61}),/1\u201360/);
 });
