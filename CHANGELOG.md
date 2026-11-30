@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.14 â€” November 30, 2026
+
+- Support Cura 5.14 lazy dialog-factory project loading without a summary UI;
+  retain same-machine validation and restore per-read hooks on success/failure.
+- Publish the locally installed UltiTuner-derived guarded SSH adapter and seven
+  added control/audio tools, with upstream MIT attribution.
+- Add optional source-only on-demand C310 PCM/WAV service, bounded browser
+  jitter buffer and fixed-identity camera launcher; installation remains manual.
+- Document verified dual-camera USB topology, port-move recovery, native AUTO
+  networking, signal limits, microphone gain and the legacy CPUQuota failure.
+- Keep recordings, credentials, operational profiles and vendor assets private.
+- Clearly retain pending live AV/buffering, reboot-gain and endurance checks.
+
+## 0.1.13
+
+- Preserve asynchronous native project opening with explicit project/model mode
+  and main-thread completion, plus updated scene/settings and camera handling.
+- Companion plugin 0.1.13 introduced this project-loading path; 0.1.14 adds the
+  Cura 5.14 factory compatibility fix.
+
 ## 0.1.12
 
 - Prepare native second-camera discovery and labeled multi-camera snapshots.

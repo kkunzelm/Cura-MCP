@@ -1,6 +1,6 @@
 """Report local deployment checks without printing paths, tokens or the printer origin."""
 from pathlib import Path
-import argparse,json,os,shutil,socket,subprocess,sys
+import argparse,json,os,shutil,socket,subprocess,sys,hashlib
 from urllib.parse import urlsplit
 
 def connection_default():
@@ -38,6 +38,14 @@ def inspect(connection,check_listener=False):
         result['printer_origin_valid']=bool(configured and origin.scheme in {'http','https'} and origin.hostname and not origin.username and not origin.password and not origin.query and not origin.fragment and origin.path in {'','/'})
     except ValueError:result['printer_origin_valid']=False
     result['printer_contacted']=False;result['os_credential_store_read']=False
+    source=Path(__file__).resolve().parents[1]/'cura_plugin/CuraMcpBridge'
+    installed=connection.parent/'plugins/CuraMcpBridge'
+    expected=[p for p in source.iterdir() if p.suffix in {'.py','.json'}]
+    missing=[p.name for p in expected if not (installed/p.name).is_file()]
+    changed=[p.name for p in expected if (installed/p.name).is_file() and
+             hashlib.sha256(p.read_bytes()).digest()!=hashlib.sha256((installed/p.name).read_bytes()).digest()]
+    result['plugin_files_missing']=missing;result['plugin_files_differ']=changed
+    result['installed_plugin_matches_checkout']=bool(expected) and not missing and not changed
     result['note']='TCP reachability does not prove Cura readiness or a running MCP client; this tool never contacts the printer.'
     return result
 

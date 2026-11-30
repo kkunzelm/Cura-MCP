@@ -182,7 +182,9 @@ async function command(name,body){
   const response=await fetch(`http://${c.host}:${c.port}/v1/commands/${name}`,{method:'POST',
     headers:{'X-Cura-Bridge-Token':c.token,'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
   const result=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(`Cura command ${name} returned HTTP ${response.status}: ${result.error || 'request rejected'}`);
+  if(!response.ok)throw new Error(response.status===404
+    ?`Installed Cura plugin does not implement ${name}; deploy the matching plugin to the running Cura version and restart Cura. Do not use screen automation as a substitute.`
+    :`Cura command ${name} returned HTTP ${response.status}: ${result.error || 'request rejected'}`);
   return result;
 }
 function canonical(value){

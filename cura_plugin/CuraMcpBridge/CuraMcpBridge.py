@@ -6,9 +6,10 @@ import socket
 import sys
 import threading
 import uuid
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .project_io import path_info, plan_save, atomic_project_write
-from . import scene_ops, post_processing, configuration_ops, comparison, cloud_ops
+from . import scene_ops, post_processing, configuration_ops, comparison, cloud_ops, project_load
 
 from PyQt6.QtCore import QObject, QTimer, QUrl
 
@@ -32,6 +33,12 @@ class CuraMcpBridge(QObject, Extension):
 
     PORT = 49621
     CONNECTION_FILE = "cura-mcp-bridge.json"
+    VERSION = "0.1.14"
+    COMMANDS = {'load_file', 'inspect', 'get_settings', 'set_settings', 'reset_settings', 'slice', 'export_gcode',
+                'path_info', 'plan_project_save', 'save_project', 'project_save_status',
+                'inspect_extensions', 'navigate', 'inspect_configuration', 'set_configuration',
+                'inspect_estimates', 'inspect_layers', 'snapshot', 'compare_slices',
+                'comparison_status', 'cancel_comparison', 'manage_package', 'activate_extension_menu'} | scene_ops.ACTIONS | post_processing.ACTIONS | cloud_ops.ACTIONS
 
     def __init__(self, parent=None):
         QObject.__init__(self, parent)
@@ -43,6 +50,9 @@ class CuraMcpBridge(QObject, Extension):
         self._pending_project = None
         self._tracking_connected = False
         self._save_jobs = {}
+        self._load_jobs = {}
+        self._slice_status = {'backend_state': 'unknown', 'progress_percent': None,
+                              'note': 'No explicit Cura inspection yet'}
         self._comparison = None
         self._cloud = cloud_ops.CloudOperations()
         self._snapshot = {"schema_version": 1, "ready": False, "detail": "Cura bridge is starting."}
@@ -81,7 +91,9 @@ class CuraMcpBridge(QObject, Extension):
             self._snapshot = {
                 "schema_version": 1,
                 "ready": True,
-                "bridge_version": "0.1.10",
+                "bridge_version": self.VERSION,
+                "supported_commands": sorted(self.COMMANDS),
+                "confirmed_project_loading": True,
                 "process_id": os.getpid(),
                 "printer": None,
                 "active_profile": None,
@@ -104,7 +116,12 @@ class CuraMcpBridge(QObject, Extension):
                     self.send_error(401)
                     return
                 with bridge._lock:
-                    body = json.dumps(bridge._snapshot).encode("utf-8")
+                    status = dict(bridge._snapshot)
+                    status['project_loads'] = [project_load.report(job) for job in list(bridge._load_jobs.values())]
+                    status['project_saves'] = [{k:v for k,v in dict(job).items() if k not in ('job','callback')}
+                                               for job in list(bridge._save_jobs.values())]
+                    status['slice'] = dict(bridge._slice_status)
+                    body = json.dumps(status).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -113,12 +130,7 @@ class CuraMcpBridge(QObject, Extension):
 
             def do_POST(self):
                 command_name = self.path.removeprefix('/v1/commands/')
-                if command_name not in {'load_file', 'inspect', 'get_settings', 'set_settings', 'reset_settings', 'slice', 'export_gcode',
-                                        'path_info', 'plan_project_save', 'save_project', 'project_save_status',
-                                        'inspect_extensions', 'navigate', 'inspect_configuration',
-                                        'set_configuration', 'inspect_estimates', 'inspect_layers', 'snapshot',
-                                        'compare_slices', 'comparison_status', 'cancel_comparison',
-                                        'manage_package', 'activate_extension_menu'} | scene_ops.ACTIONS | post_processing.ACTIONS | cloud_ops.ACTIONS:
+                if command_name not in bridge.COMMANDS:
                     self.send_error(404)
                     return
                 if not secrets.compare_digest(self.headers.get("X-Cura-Bridge-Token", ""), bridge._token):
@@ -189,6 +201,9 @@ class CuraMcpBridge(QObject, Extension):
         app = CuraApplication.getInstance()
         if not self._tracking_connected:
             app.workspaceLoaded.connect(self._on_workspace_loaded)
+            app.getBackend().processingProgress.connect(self._on_slice_progress)
+            app.getBackend().backendStateChange.connect(self._on_backend_state)
+            self._on_backend_state(app.getBackend()._backend_state)
             self._tracking_connected = True
         if action == 'path_info':
             return path_info(payload.get('file_path'))
@@ -202,6 +217,8 @@ class CuraMcpBridge(QObject, Extension):
         mutations = {'load_file', 'set_settings', 'reset_settings', 'slice', 'save_project',
                      'set_configuration', 'compare_slices', 'manage_package',
                      'activate_extension_menu', 'submit_cloud_print', 'connect_cloud'} | scene_ops.ACTIONS | post_processing.ACTIONS
+        if action in mutations and any(j['status'] == 'running' for j in self._load_jobs.values()):
+            raise ValueError('A project load is running; poll cura_status project_loads before changing the workspace')
         if action in mutations and any(j['status'] == 'running' for j in self._save_jobs.values()):
             raise ValueError('A project save is running; poll its status before changing the workspace')
         if action in {'comparison_status', 'cancel_comparison'}:
@@ -246,6 +263,7 @@ class CuraMcpBridge(QObject, Extension):
                 raise ValueError('Invalid project_mode')
             if filename.lower().endswith('.3mf') and mode == 'open_as_project':
                 self._pending_project = os.path.realpath(filename)
+                return project_load.start(app, filename, self._load_jobs)
             app.readLocalFile(QUrl.fromLocalFile(filename), project_mode=mode)
             return {'accepted': True, 'file_path': filename, 'project_mode': mode,
                     'detail': 'File read requested; inspect scene after loading completes.'}
@@ -452,6 +470,19 @@ class CuraMcpBridge(QObject, Extension):
             return {'exported': True, 'file_path': filename, 'bytes': os.path.getsize(filename),
                     'griffin_pause_layer': pause_layer}
         raise ValueError('Unknown workspace command')
+
+    def _on_slice_progress(self, progress):
+        with self._lock:
+            self._slice_status.update(progress_percent=round(max(0., min(1., float(progress))) * 100, 1),
+                                      updated_at=datetime.now(timezone.utc).isoformat())
+
+    def _on_backend_state(self, state):
+        name = getattr(state, 'name', str(state))
+        with self._lock:
+            self._slice_status.update(backend_state=name,
+                                      progress_percent=100 if name == 'Done' else None,
+                                      updated_at=datetime.now(timezone.utc).isoformat())
+            self._slice_status.pop('note', None)
 
     def _project_location(self, app):
         folder = os.path.dirname(self._current_project) if self._current_project else app.getPreferences().getValue('local_file/dialog_save_path')

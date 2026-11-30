@@ -76,3 +76,13 @@ files alone does not replace that running process. Native cloud discovery is
 verified on Windows Cura 5.14.0. New-tool cloud submission remains unverified
 with an actual new job; offline lifecycle tests are not physical validation.
 See [cloud workflow](CLOUD_PRINTING.md).
+
+## Optional 0.1.14 integration limits
+
+- Private pinned SSH transport is required; none is shipped or inferred.
+- AV orchestration is user-supplied, with approximate timestamp alignment.
+- Revised browser audio buffering and shared-source AV need extended live tests.
+- Mixer gain persistence and long-duration USB/Wi-Fi endurance are unverified.
+- Raw kernel camera numbering can change; logical aliases stay identity-bound.
+- Do not add CPUQuota/CPUAccounting on the tested legacy S5 R1 kernel.
+- Manual optional media deployment is separate from MCP/plugin installation.

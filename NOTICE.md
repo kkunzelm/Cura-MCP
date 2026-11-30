@@ -13,3 +13,9 @@ board drawing is not proof of identical wiring on the S5 R1.
 
 Qt, Cura/Uranium and any software installed separately retain their own licenses.
 This repository does not redistribute those runtime libraries or Cura itself.
+
+The optional UltiTuner-derived SSH adapter follows command semantics from
+https://github.com/SmithyAT/UltiTuner, Copyright (c) 2022 Christian Schmied.
+That project is MIT licensed; its complete notice is retained in
+THIRD_PARTY_NOTICES/UltiTuner-LICENSE. Private credential transports and vendor
+firmware/web application bundles are not distributed here.

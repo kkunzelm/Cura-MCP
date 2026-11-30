@@ -1,6 +1,6 @@
 {
   "name": "cura-mcp",
-  "version": "0.1.12",
+  "version": "0.1.14",
   "private": true,
   "description": "Local Cura MCP bridge and S5 R1 interface research",
   "type": "module",

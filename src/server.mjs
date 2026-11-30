@@ -14,6 +14,7 @@ import {printerApiTools, handlePrinterApi} from './printer-api.mjs';
 import {curaApiTools, handleCuraApi} from './cura-api.mjs';
 import {cloudApiTools, handleCloudApi} from './cloud-api.mjs';
 import {printerMonitorTools, handlePrinterMonitor, monitorMcpResult} from './printer-monitor.mjs';
+import {ultiTunerTools, handleUltiTuner} from './ultituner-api.mjs';
 
 import {connectionPath as CONNECTION_PATH} from "./cura-connection.mjs";
 import {printerBaseUrl} from "./printer-config.mjs";
@@ -68,7 +69,9 @@ async function postCuraCommand(command, body) {
     body: JSON.stringify(body), signal: AbortSignal.timeout(8_000)
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`Cura command returned HTTP ${response.status}: ${text.slice(0, 500)}`);
+  if (!response.ok) throw new Error(response.status===404
+    ?`Installed Cura plugin does not implement ${command}; deploy the matching plugin to the running Cura version and restart Cura. Do not use screen automation as a substitute.`
+    :`Cura command returned HTTP ${response.status}: ${text.slice(0, 500)}`);
   return responseBody(text);
 }
 
@@ -284,11 +287,19 @@ async function handle(request) {
     return {
       protocolVersion: request.params?.protocolVersion || "2025-06-18",
       capabilities: { tools: {} },
-      serverInfo: { name: "cura-mcp-bridge", version: "0.1.12" }
+      serverInfo: { name: "cura-mcp-bridge", version: "0.1.14" }
     };
   }
-  if (request.method === "tools/list") return { tools: [...tools, ...printerApiTools, ...curaApiTools, ...cloudApiTools, ...printerMonitorTools] };
+  if (request.method === "tools/list") return { tools: [...tools, ...printerApiTools, ...curaApiTools, ...cloudApiTools, ...printerMonitorTools, ...ultiTunerTools] };
   if (request.method === "tools/call") {
+    if (ultiTunerTools.some(tool => tool.name === request.params?.name)) {
+      const payload = await handleUltiTuner(request.params.name, request.params.arguments || {});
+      if (payload.audio_wav_base64) {
+        const {audio_wav_base64, ...metadata} = payload;
+        return {content:[{type:'audio',mimeType:'audio/wav',data:audio_wav_base64},{type:'text',text:JSON.stringify(metadata,null,2)}],structuredContent:metadata};
+      }
+      return {content:[{type:'text',text:JSON.stringify(payload,null,2)}],structuredContent:payload,isError:!!payload.error};
+    }
     if (printerMonitorTools.some(tool => tool.name === request.params?.name)) {
       return monitorMcpResult(await handlePrinterMonitor(request.params.name, request.params.arguments || {}));
     }

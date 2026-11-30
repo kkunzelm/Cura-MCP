@@ -37,14 +37,21 @@ function display(seconds){
 }
 export async function readPrintStatus(){
   const origin=printerBaseUrl();
-  const [state,job]=await Promise.all([jsonGet(origin,'/api/v1/printer/status'),jsonGet(origin,'/api/v1/print_job',true)]);
+  const reads=await Promise.allSettled([jsonGet(origin,'/api/v1/printer/status'),jsonGet(origin,'/api/v1/print_job',true)]);
+  const [state,job]=reads.map(r=>r.status==='fulfilled'?r.value:null);
+  const errors=reads.flatMap((r,i)=>r.status==='rejected'?[{
+    endpoint:i===0?'/api/v1/printer/status':'/api/v1/print_job',
+    detail:['TimeoutError','AbortError'].includes(r.reason?.name)?'Request timed out':'Printer endpoint unavailable'
+  }]:[]);
   const elapsed=duration(job?.time_elapsed);
   const total=duration(job?.time_total),original=duration(job?.time_estimated);
   const estimate=total>0?total:original>0?original:null;
   const terminal=job?['none','wait_cleanup','post_print'].includes(job.state):state==='idle';
   const remaining=terminal?0:estimate!==null&&elapsed!==null?Math.max(0,estimate-elapsed):null;
   const progress=typeof job?.progress==='number'&&Number.isFinite(job.progress)&&job.progress>=0&&job.progress<=1?job.progress:null;
-  return {checked_at:new Date().toISOString(),printer_state:state,job_state:job?.state??null,
+  return {checked_at:new Date().toISOString(),available:errors.length<2,complete:errors.length===0,
+    ...(errors.length?{errors,verification_note:'Live endpoint failures are not evidence that the printer stopped or finished.'}:{}),
+    printer_state:state,job_state:job?.state??null,
     job_name:job?.name??null,progress_percent:progress===null?null:Math.round(progress*1000)/10,
     elapsed_seconds:elapsed,elapsed_display:display(elapsed),remaining_seconds:remaining,remaining_display:display(remaining),
     remaining_estimate_source:terminal?'no active printing phase':total>0?'time_total minus time_elapsed':original>0?'time_estimated minus time_elapsed':'unavailable',
@@ -116,5 +123,5 @@ export function monitorMcpResult(payload){
     ...(image_base64?[{type:'image',mimeType:metadata.mime_type,data:image_base64}]:[]),
     ...(images??[]).flatMap(im=>[{type:'text',text:`Camera ${im.camera_index} — ${im.captured_at}`},
       {type:'image',mimeType:im.mime_type,data:im.image_base64}])],structuredContent:metadata,
-    ...(payload.all_cameras_unavailable?{isError:true}:{})};
+    ...(payload.all_cameras_unavailable||payload.available===false?{isError:true}:{})};
 }

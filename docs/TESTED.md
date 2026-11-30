@@ -1,10 +1,35 @@
 # Tested versions and evidence boundaries
 
+## November 30 publication validation
+
+MCP runtime 0.1.14 exposes 44 tools; live `ultituner_catalog` and
+`printer_microphone_status` calls succeeded in the connected local runtime.
+Companion Cura plugin 0.1.14 adds compatibility with Cura 5.14's lazy workspace
+dialog factory while retaining the prior reader path. Regression cases cover
+active-machine binding, definition mismatch, missing active machine, hook
+restoration, and deferred mesh insertion. No printer tuning writes were made.
+
+Local offline checks: 12 Node tests pass; Python suite runs 39 tests with 37
+passing and two skips; four fake-device microphone lifecycle tests
+pass; privacy scan passes with no findings. Controller tests were not runnable
+locally because a C++ compiler is absent; unchanged controller sources remain
+covered by the Linux CI job. Cross-platform CI results must be checked for the
+published commit rather than inferred from Windows checks.
+
+Follow-up hardware results: both stock camera and C310 returned valid snapshots
+and concurrent streams, and fixed logical roles plus saved native AUTO-mode
+Wi-Fi survived a reboot. See [sanitized field notes](field-notes/S5_R1_USB_CAMERAS.md).
+Initial microphone endpoint/browser lifecycle tests passed. The revised browser
+jitter-buffer endurance test, newly shared combined AV live test, gain reboot
+persistence and long-duration shared-bus/Wi-Fi stability remain pending.
+This repository excludes private operational logs/recordings and vendor
+firmware/web application bundles. Offline tests are not a hardware guarantee.
+
 Runtime 0.1.12 multi-camera preparation: fresh stdio discovery advertised
 37 tools. Native index 0 returned a JPEG; index 1 returned HTTP 404. Inventory
 reported available/not_exposed, and a two-index capture returned the working
 image with a separate missing-feed result. No USB camera was added and no
-printer service was changed. Two-camera acquisition remains hardware-unverified.
+printer service was changed. This was the 0.1.12 checkpoint; later stock+C310 concurrent capture is documented below.
 Offline tests cover two available indices, partial/all-missing results,
 distinct-index validation, and explicitly allowed versus rejected service ports.
 

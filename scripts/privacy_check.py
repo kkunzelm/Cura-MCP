@@ -12,8 +12,8 @@ RULES={
     'provider-token':re.compile(r'\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b'),
 }
 IPV4=re.compile(r'(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])')
-ALLOWED_EXTENSIONS={'.md','.json','.mjs','.py','.sh','.ps1','.h','.cpp','.ino','.properties','.csv','.yml','.yaml','.toml','.txt'}
-SPECIAL={'LICENSE','.gitignore','.gitattributes'}
+ALLOWED_EXTENSIONS={'.md','.json','.mjs','.js','.py','.sh','.ps1','.h','.cpp','.ino','.properties','.csv','.yml','.yaml','.toml','.txt'}
+SPECIAL={'LICENSE','UltiTuner-LICENSE','.gitignore','.gitattributes'}
 ASCII_FIXTURES={'examples/comparison-sample.stl'}
 
 def scan(root=ROOT):

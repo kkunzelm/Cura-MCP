@@ -18,6 +18,7 @@ jobs:
           python-version: '3.12'
       - run: node --test
       - run: python -m unittest discover -s tests -p 'test_*.py'
+      - run: python contrib/s5-media/test_microphone_service.py
       - run: python scripts/privacy_check.py
   controller:
     runs-on: ubuntu-latest

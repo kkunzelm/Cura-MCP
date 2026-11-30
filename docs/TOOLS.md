@@ -1,6 +1,6 @@
 # MCP tools
 
-There are 37 tools. The [complete local HTTP inventory](ENDPOINTS.csv) lists printer method/path operations. Read-only inspection of Cura
+There are 44 tools. The [complete local HTTP inventory](ENDPOINTS.csv) lists printer method/path operations. Read-only inspection of Cura
 uses an authenticated loopback POST internally to schedule work on Cura's main
 thread; it does not imply a printer write.
 
@@ -12,6 +12,13 @@ thread; it does not imply a printer write.
 | printer_camera_snapshot | Return one bounded webcam still as an inline MCP image |
 | printer_camera_inventory | Probe selected native camera indices, default 0 and 1 |
 | printer_camera_snapshots | Return labeled stills with partial-success handling |
+| ultituner_catalog | List optional extended operations and upstream license |
+| ultituner_inspect | Read firmware patterns/settings through pinned SSH |
+| confirm_ultituner_operation | Bind exact allowlisted operation to state/fingerprint |
+| ultituner_operation | Execute a matching confirmed operation with backups |
+| printer_microphone_status | Inspect optional microphone service without capture |
+| printer_audio_capture | Return a bounded 1–30 second WAV |
+| printer_av_capture | Save separate 1–60 second combined AV capture locally |
 | preflight_print_action | Check requested upload/start readiness |
 | create_print_confirmation | Bind upload/start to an exact request and state |
 | upload_gcode | Transfer an authorized staged printable file |
@@ -90,3 +97,5 @@ an explicit Save As. The native `ThreeMFWorkspaceWriter` runs through `UM.Job`;
 archive structure and integrity are checked before atomic replacement. Poll the
 returned `operation_id` with `cura_project_save_status` until completed or failed.
 Do not assume acceptance equals completion or edit the workspace during a save.
+
+See [optional SSH/audio setup and validation limits](ULTITUNER_AND_AUDIO.md).

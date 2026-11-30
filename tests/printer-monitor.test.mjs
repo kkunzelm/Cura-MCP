@@ -17,6 +17,7 @@ test('local monitoring returns bounded inline stills and honest time estimates w
   t.after(()=>{alternate.closeAllConnections();alternate.close();});
   const server=http.createServer((req,res)=>{
     methods.push(req.method);
+    if(mode==='offline'||(mode==='partial'&&req.url==='/api/v1/printer/status')){res.statusCode=503;return res.end();}
     if(req.url==='/api/v1/printer/status'){res.setHeader('content-type','application/json');return res.end(JSON.stringify(state));}
     if(req.url==='/api/v1/print_job'){
       if(job===null){res.statusCode=404;return res.end();}
@@ -91,5 +92,14 @@ test('local monitoring returns bounded inline stills and honest time estimates w
   fs.writeFileSync(process.env.CURA_MCP_PRINTER_CONFIG_PATH,JSON.stringify({printer_origin:process.env.CURA_PRINTER_BASE_URL,camera_service_ports:[alternate.address().port]}));
   assert.equal((await call('printer_camera_snapshot')).mime_type,'image/png');
   assert.equal(alternateCalls,1);
+  mode='partial';job={state:'printing',progress:.25,time_elapsed:10,time_total:100};
+  status=await call('printer_print_status');
+  assert.equal(status.available,true);assert.equal(status.complete,false);
+  assert.equal(status.printer_state,null);assert.equal(status.job_state,'printing');
+  assert.equal(status.remaining_seconds,90);assert.equal(status.errors.length,1);
+  mode='offline';status=await call('printer_print_status');
+  assert.equal(status.available,false);assert.equal(status.printer_state,null);
+  assert.equal(status.job_state,null);assert.equal(status.remaining_seconds,null);
+  assert.equal(monitorMcpResult(status).isError,true);
   assert.ok(methods.every(m=>m==='GET'));
 });

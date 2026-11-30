@@ -5,6 +5,8 @@ plugin, a dependency-free Node stdio MCP server, guarded printer operations, and
 S5 R1 hardware/protocol research. Independent community project; not affiliated
 with or supported by UltiMaker.
 
+Current MCP server: **0.1.14**. Companion Cura plugin: **0.1.14**.
+
 ## Reference configuration
 
 | Component | Version |
@@ -54,7 +56,7 @@ MCP client --stdio--> Node MCP server --loopback token--> Cura plugin --> Cura
 4. Begin with `cura_status` and `printer_api_catalog`. Writes require exact-action
    authorization and a matching short-lived confirmation token.
 
-See the [26-tool reference](docs/TOOLS.md), [tested versions](docs/TESTED.md),
+See the [44-tool reference](docs/TOOLS.md), [tested versions](docs/TESTED.md),
 [known shortcomings and TODOs](docs/KNOWN_ISSUES.md), and [security/privacy](SECURITY.md).
 These upstream repositories are particularly relevant to extending the bridge
 and investigating the printer hardware:
@@ -113,3 +115,29 @@ See [changelog](CHANGELOG.md), [sanitization policy](docs/SANITIZATION.md),
 [source references](hardware/SOURCES.md), [notices](NOTICE.md) and [MIT license](LICENSE).
 Vendor firmware, recovery images, service source dumps, raw device captures,
 third-party model files and proprietary schematics are not redistributed.
+
+
+## UltiTuner-derived controls and on-demand audio (0.1.14)
+
+Optional SSH integration adds `ultituner_catalog`, `ultituner_inspect`,
+`confirm_ultituner_operation` and `ultituner_operation`. Supported families are
+leveling, safe-to-touch/cooldown, SSH startup, additional webcam ports, cleanup
+acknowledgement, service restart, reboot and restoration of the adapter's backups.
+Writes bind a one-use five-minute confirmation to exact arguments, current state
+and firmware/file fingerprints; setting changes never restart the printer
+implicitly. Bed-clear requires cleanup state and explicit physical-clear input.
+See [extended control setup and limits](docs/ULTITUNER_AND_AUDIO.md).
+
+`printer_microphone_status` is read-only and never starts recording.
+`printer_audio_capture` captures a bounded 1â€“30 second WAV. The separate
+`printer_av_capture` action saves 1â€“60 seconds of combined video/audio through a
+user-configured capture helper. Synchronization is approximate, not hardware
+synchronized. No microphone service is installed on the printer automatically.
+Optional original [S5 media source and deployment contract](contrib/s5-media/README.md)
+is provided; private firmware/web bundles and binary libraries are not included.
+
+This adapter draws on [UltiTuner by Christian Schmied](https://github.com/SmithyAT/UltiTuner).
+The full upstream MIT copyright and permission notice is retained in
+[THIRD_PARTY_NOTICES/UltiTuner-LICENSE](THIRD_PARTY_NOTICES/UltiTuner-LICENSE).
+It uses a user-configured, host-key-verifying SSH transport; it does not adopt
+upstream default-password or unknown-host acceptance behavior.

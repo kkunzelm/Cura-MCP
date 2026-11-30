@@ -107,4 +107,6 @@ read-only requests, redirect restrictions, invalid images and byte limits.
 
 ## Hardware field notes
 
-See [S5 R1 USB multi-camera field notes](field-notes/S5_R1_USB_CAMERAS.md) for sanitized tests, failures, rollback and practical verification steps. These tests did not establish reliable simultaneous capture from the added cameras.
+See [S5 R1 USB multi-camera field notes](field-notes/S5_R1_USB_CAMERAS.md) for sanitized tests, failures, rollback and practical verification steps. Follow-up stock+C310 concurrent capture succeeded; long-duration endurance remains unverified.
+
+Optional on-demand audio, separate combined AV capture and its pending validation are described in [extended controls/audio](ULTITUNER_AND_AUDIO.md).
