@@ -9,6 +9,15 @@ dialog factory while retaining the prior reader path. Regression cases cover
 active-machine binding, definition mismatch, missing active machine, hook
 restoration, and deferred mesh insertion. No printer tuning writes were made.
 
+A live Cura 5.14 project restoration then completed through the new factory path:
+three registered color meshes and their group loaded, both saved PLA material
+assignments were restored, and the existing Griffin layer-change pause was present.
+The native snapshot matched the ornament geometry. No slicing, upload or printer
+start was requested in that restoration check. A rapid Cura restart initially
+hit an exclusive loopback-port bind conflict; closing the empty instance and
+restarting after the socket cleared restored the bridge. Socket exclusivity was
+not weakened.
+
 Local offline checks: 12 Node tests pass; Python suite runs 39 tests with 37
 passing and two skips; four fake-device microphone lifecycle tests
 pass; privacy scan passes with no findings. Controller tests were not runnable
@@ -87,3 +96,8 @@ tests model protocol, calibration and control logic; they do not prove physical 
 For the reproducible setup, see [platform configurations](PLATFORM_CONFIGURATIONS.md),
 [macOS](MACOS.md) and [Windows](WINDOWS.md). Hosted runner tests do not establish
 a live Cura GUI install or actual Keychain pairing on either Mac architecture.
+
+Published integration commit `aa22a5e` passed all four hosted jobs: Linux,
+Windows, macOS bridge checks and the Linux controller build/tests. Evidence:
+[GitHub Actions run](https://github.com/mjklopfer/Cura-MCP/actions/runs/46495949552).
+Later documentation-only results should be evaluated at their own commit.
