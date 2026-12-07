@@ -18,6 +18,10 @@ The platform defaults are constructed from the user's home directory at runtime:
 |---|---|---|
 | Windows | AppData/Roaming/cura/5.14/plugins | AppData/Roaming/cura/5.14/cura-mcp-bridge.json |
 | macOS | Library/Application Support/cura/5.14/plugins | Library/Application Support/cura/5.14/cura-mcp-bridge.json |
+| Linux | .local/share/cura/5.14/plugins | .config/cura/5.14/cura-mcp-bridge.json |
+
+On Linux the plugin directory is in Cura's data folder, not the configuration
+folder that the Help menu opens; `XDG_DATA_HOME` and `XDG_CONFIG_HOME` are honored.
 
 The plugin creates the connection file. It contains a token; never commit,
 upload, paste or include it in an issue. This repository does not include one.
@@ -81,9 +85,9 @@ and accept it on the printer display. The transport stores the returned key in
 the OS credential store and suppresses it in the tool response. Verification
 and pairing status remain separate from network reachability.
 
-macOS uses Keychain; Windows uses Credential Manager. Linux has no secure pairing
-storage backend in this release; it can run mock tests and unpaired reads, but
-credential-dependent workflows require additional implementation.
+macOS uses Keychain; Windows uses Credential Manager; Linux uses the freedesktop
+Secret Service (GNOME Keyring, KWallet, KeePassXC) through libsecret. A Linux
+host without that service can run unpaired reads; pairing fails closed.
 
 Optional Developer-mode SSH access is a separate channel for printer-side Linux
 inspection, D-Bus diagnostics and touchscreen capture. See [SSH capabilities](SSH_ACCESS.md).
@@ -98,7 +102,8 @@ the requested project is loaded. Inspect state and poll asynchronous saves.
 ## Platform walkthroughs and helpers
 
 See the [configuration comparison](PLATFORM_CONFIGURATIONS.md),
-[macOS walkthrough](MACOS.md) and [Windows walkthrough](WINDOWS.md).
+[macOS walkthrough](MACOS.md), [Windows walkthrough](WINDOWS.md) and
+[Linux walkthrough](LINUX.md).
 `python scripts/install_plugin.py` shows a no-write plan; `--apply` installs only
 the plugin after checking Cura is closed, preserving credentials and profiles.
 `python scripts/check_deployment.py` reports local diagnostic booleans; it never

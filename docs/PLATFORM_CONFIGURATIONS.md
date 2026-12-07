@@ -29,6 +29,11 @@ deployment of the current public build has not been established. Exact desktop
 OS releases, Mac CPU and installation-specific runtime paths are not claimed as
 a tested compatibility matrix. See [tested versions](TESTED.md).
 
+Linux differs in three places: Cura's configuration and plugin folders are
+separate XDG directories, pairing uses the Secret Service, and no launcher is
+needed. See the [Linux walkthrough](LINUX.md) and
+[Linux client template](../examples/mcp-client-linux.json).
+
 Each workstation runs its own Cura plugin, connection token and MCP process.
 Do not copy tokens or credential-store contents between systems. If both clients
 target one printer, coordinate write operations: the queue/hardware is shared,

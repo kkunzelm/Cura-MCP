@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Linux desktop support: XDG configuration/data folder discovery for the server
+  and helper scripts, Secret Service pairing storage through libsecret, and a
+  Linux walkthrough and client template.
+- Start the UltiTuner helper with `python3` outside Windows and report a missing
+  private configuration instead of a bare `APPDATA` error.
+
 ## 0.1.14 — November 30, 2026
 
 - Support Cura 5.14 lazy dialog-factory project loading without a summary UI;

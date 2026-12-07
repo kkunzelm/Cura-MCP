@@ -79,7 +79,7 @@ reload the runtime and discover the new tools.
 | Node | 20+ required; offline checks on Node 22 | Dependency-free stdio server and mock transport tests |
 | Python | 3.10+ recommended | File/archive/transport fixtures and privacy checks; Cura uses bundled Python |
 | macOS | Hosted macOS offline CI; deployment guide/helpers provided | Platform launch paths and Keychain code provided; updated live Cura/tunnel installation not verified |
-| Linux | Offline server checks | Hosted offline CI; not a supported credential-pairing desktop deployment |
+| Linux | Debian 13, XFCE, GNOME Keyring 48, Cura 5.14.0 AppImage, Node 20, Python 3.13 | Live plugin load, XDG path discovery, Cura status/inspect/settings reads, unpaired printer reads and a Secret Service store/update/lookup round trip; pairing on the printer display, workspace writes and printer writes not exercised |
 | STM32 controller draft | Portable C++11/native, role-local sensor tests, both role-sketch stub paths and build guards | No real STM32 core compile, timing/memory, electrical or accessory interoperability result |
 
 No raw logs, screenshots, printer UUIDs, firmware dumps, backup metadata, project
