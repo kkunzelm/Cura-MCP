@@ -5,6 +5,8 @@
 - Linux desktop support: XDG configuration/data folder discovery for the server
   and helper scripts, Secret Service pairing storage through libsecret, and a
   Linux walkthrough and client template.
+- Let a restarted Cura rebind the loopback port on Linux/macOS (no more
+  "address already in use" for a minute after a quick restart).
 - Start the UltiTuner helper with `python3` outside Windows and report a missing
   private configuration instead of a bare `APPDATA` error.
 
