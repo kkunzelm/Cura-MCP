@@ -3,13 +3,22 @@ from pathlib import Path
 import argparse,json,os,shutil,socket,subprocess,sys,hashlib
 from urllib.parse import urlsplit
 
+def cura_version():return os.environ.get('CURA_MCP_CURA_VERSION','5.14')
+
 def connection_default():
     configured=os.environ.get('CURA_MCP_BRIDGE_CONNECTION_PATH')
     if configured:return Path(configured).expanduser()
-    if sys.platform=='darwin':return Path.home()/'Library/Application Support/cura'/os.environ.get('CURA_MCP_CURA_VERSION','5.14')/'cura-mcp-bridge.json'
-    return Path(os.environ.get('APPDATA',str(Path.home()/'AppData/Roaming')))/'cura'/os.environ.get('CURA_MCP_CURA_VERSION','5.14')/'cura-mcp-bridge.json'
+    if sys.platform=='darwin':root=Path.home()/'Library/Application Support'
+    elif sys.platform=='win32':root=Path(os.environ.get('APPDATA',str(Path.home()/'AppData/Roaming')))
+    else:root=Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')
+    return root/'cura'/cura_version()/'cura-mcp-bridge.json'
 
-def inspect(connection,check_listener=False):
+def plugin_default(connection):
+    """Windows/macOS keep plugins beside the connection file; Linux keeps them in the XDG data folder."""
+    if sys.platform in ('darwin','win32'):return connection.parent/'plugins/CuraMcpBridge'
+    return Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')/'cura'/cura_version()/'plugins/CuraMcpBridge'
+
+def inspect(connection,check_listener=False,plugin_dir=None):
     result={'platform':sys.platform,'python_compatible':sys.version_info>=(3,10),'connection_file_exists':connection.is_file(),'connection_parseable':False,'token_present':False,'connection_is_loopback':False,'port_valid':False,'listener_checked':check_listener,'printer_origin_configured':bool(os.environ.get('CURA_PRINTER_BASE_URL'))}
     node=os.environ.get('CURA_MCP_NODE') or shutil.which('node')
     if not node:
@@ -39,7 +48,7 @@ def inspect(connection,check_listener=False):
     except ValueError:result['printer_origin_valid']=False
     result['printer_contacted']=False;result['os_credential_store_read']=False
     source=Path(__file__).resolve().parents[1]/'cura_plugin/CuraMcpBridge'
-    installed=connection.parent/'plugins/CuraMcpBridge'
+    installed=Path(plugin_dir) if plugin_dir else plugin_default(connection)
     expected=[p for p in source.iterdir() if p.suffix in {'.py','.json'}]
     missing=[p.name for p in expected if not (installed/p.name).is_file()]
     changed=[p.name for p in expected if (installed/p.name).is_file() and
@@ -53,5 +62,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--connection-file',type=Path)
     parser.add_argument('--check-listener',action='store_true',help='Open/close one loopback TCP connection without sending a command.')
-    args=parser.parse_args();result=inspect(args.connection_file or connection_default(),args.check_listener)
+    parser.add_argument('--plugin-dir',type=Path,help='Installed CuraMcpBridge folder, if not in the platform default location.')
+    args=parser.parse_args();result=inspect(args.connection_file or connection_default(),args.check_listener,args.plugin_dir)
     print(json.dumps(result,indent=2))

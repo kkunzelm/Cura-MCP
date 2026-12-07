@@ -40,6 +40,22 @@ class DeploymentHelpersTest(unittest.TestCase):
         connection.write_text(json.dumps({'host':'example.invalid','port':49621,'token':'dummy-local-fixture'}))
         with patch.object(doctor.socket,'create_connection') as connect:result=doctor.inspect(connection,True)
         connect.assert_not_called();self.assertFalse(result['connection_is_loopback'])
+    def test_linux_defaults_follow_xdg_config_and_data_folders(self):
+        env={'XDG_CONFIG_HOME':str(self.root/'xdg-config'),'XDG_DATA_HOME':str(self.root/'xdg-data'),'CURA_MCP_CURA_VERSION':'5.14'}
+        with patch.object(sys,'platform','linux'),patch.dict(os.environ,env):
+            os.environ.pop('CURA_MCP_BRIDGE_CONNECTION_PATH',None)
+            connection=doctor.connection_default()
+            self.assertEqual(connection,self.root/'xdg-config/cura/5.14/cura-mcp-bridge.json')
+            # Linux Cura loads user plugins from its data folder, not beside the connection file.
+            self.assertEqual(installer.default_config_dir(),self.root/'xdg-data/cura/5.14')
+            self.assertEqual(doctor.plugin_default(connection),installer.default_config_dir()/'plugins/CuraMcpBridge')
+            with patch.object(installer,'cura_running',return_value=False):installer.install(installer.default_config_dir(),True)
+            self.assertTrue(doctor.inspect(connection)['installed_plugin_matches_checkout'])
+    def test_linux_defaults_without_xdg_variables_use_home(self):
+        with patch.object(sys,'platform','linux'),patch.dict(os.environ,{'CURA_MCP_CURA_VERSION':'5.14'}),patch.object(Path,'home',return_value=self.root):
+            for name in ('XDG_CONFIG_HOME','XDG_DATA_HOME','CURA_MCP_BRIDGE_CONNECTION_PATH'):os.environ.pop(name,None)
+            self.assertEqual(doctor.connection_default(),self.root/'.config/cura/5.14/cura-mcp-bridge.json')
+            self.assertEqual(installer.default_config_dir(),self.root/'.local/share/cura/5.14')
     @unittest.skipIf(sys.platform=='win32','Bash launcher checks run on macOS/Linux CI')
     def test_macos_launcher_requires_an_origin_before_creating_staging(self):
         env=dict(os.environ,CURA_MCP_NODE=shutil.which('node'),CURA_MCP_PYTHON=sys.executable,CURA_PRINTER_BASE_URL='',CURA_MCP_PRINT_FILE_ROOT=str(self.root/'staging'))

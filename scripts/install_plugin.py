@@ -6,10 +6,13 @@ SOURCE=Path(__file__).resolve().parents[1]/'cura_plugin/CuraMcpBridge'
 PLUGIN_FILES=('__init__.py','plugin.json','CuraMcpBridge.py','project_io.py','scene_ops.py','post_processing.py','configuration_ops.py','comparison.py','cloud_ops.py','project_load.py')
 
 def default_config_dir():
-    if sys.platform=='darwin':return Path.home()/'Library/Application Support/cura'/os.environ.get('CURA_MCP_CURA_VERSION','5.14')
+    """Directory that holds plugins/: Cura's config folder, except on Linux where plugins live in the XDG data folder."""
+    version=os.environ.get('CURA_MCP_CURA_VERSION','5.14')
+    if sys.platform=='darwin':return Path.home()/'Library/Application Support/cura'/version
     if sys.platform=='win32':
-        return Path(os.environ.get('APPDATA',str(Path.home()/'AppData/Roaming')))/'cura'/os.environ.get('CURA_MCP_CURA_VERSION','5.14')
-    raise RuntimeError('Specify --config-dir for another platform; only Windows/macOS desktop defaults are defined.')
+        return Path(os.environ.get('APPDATA',str(Path.home()/'AppData/Roaming')))/'cura'/version
+    # Uranium's Resources.getDataStoragePath(); ~/.config/cura/<version> has no plugins/ on Linux.
+    return Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')/'cura'/version
 
 def cura_running():
     command=['tasklist','/FO','CSV','/NH'] if sys.platform=='win32' else ['ps','-axo','comm=']
@@ -45,7 +48,7 @@ def install(config_dir,apply=False):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config-dir',type=Path)
+    parser.add_argument('--config-dir',type=Path,help='Folder containing plugins/ (Linux: the Cura data folder, e.g. ~/.local/share/cura/5.14).')
     parser.add_argument('--apply',action='store_true',help='Install after verifying Cura is closed; default only shows the plan.')
     args=parser.parse_args()
     try:print(json.dumps(install(args.config_dir or default_config_dir(),args.apply),indent=2))
