@@ -11,7 +11,9 @@ export const printerMonitorTools=[
   tool('printer_camera_inventory','Probe selected native camera indices with bounded still requests. Distinguishes available feeds, unexposed indices and errors; not USB hardware enumeration.',
     {camera_indices:{type:'array',items:{type:'integer',minimum:0,maximum:15},minItems:1,maxItems:4,uniqueItems:true,default:[0,1]}}),
   tool('printer_camera_snapshots','Capture selected native camera feeds as labeled inline images. Partial success preserves working cameras; captures are sequential, not synchronized. Does not stream or save images.',
-    {camera_indices:{type:'array',items:{type:'integer',minimum:0,maximum:15},minItems:1,maxItems:4,uniqueItems:true,default:[0,1]}})
+    {camera_indices:{type:'array',items:{type:'integer',minimum:0,maximum:15},minItems:1,maxItems:4,uniqueItems:true,default:[0,1]}}),
+  tool('printer_wait','Wait up to timeout_seconds for the print job to change state (until state_change) or to stop printing (until finished: no job, cleanup or waiting for the operator), instead of polling. Returns finished:false at the timeout. Never changes the printer.',
+    {until:{type:'string',enum:['state_change','finished'],default:'finished'},timeout_seconds:{type:'integer',minimum:5,maximum:600,default:120}})
 ];
 async function bounded(response,limit){
   if(Number(response.headers.get('content-length'))>limit){await response.body?.cancel();throw Error('Printer response exceeds size limit');}
@@ -110,8 +112,37 @@ async function selectedCameras(args,withImages){
     ...(withImages?{synchronized:false}:{}),
     all_cameras_unavailable:cameras.every(c=>c.status!=='available')};
 }
+const STOPPED=[null,'none','wait_cleanup','wait_user_action'];
+// read/interval are parameters for tests only.
+export async function waitForPrinter(args={},{read=readPrintStatus,interval=5000}={}){
+  const until=args.until??'finished',timeout=args.timeout_seconds??120;
+  if(!['state_change','finished'].includes(until))throw Error('until must be state_change or finished');
+  if(!Number.isInteger(timeout)||timeout<5||timeout>600)throw Error('timeout_seconds must be an integer from 5 to 600');
+  const started=Date.now(),deadline=started+timeout*1000;let first,status,unreachable=0;
+  for(;;){
+    status=await read();
+    // An unreachable printer is not evidence of a finished or changed job.
+    if(status.complete){
+      first??=status;
+      const reached=until==='finished'?STOPPED.includes(status.job_state)
+        :status.job_state!==first.job_state||status.printer_state!==first.printer_state;
+      if(reached)break;
+    }else unreachable++;
+    if(Date.now()+interval>deadline)break;
+    await new Promise(resolve=>setTimeout(resolve,interval));
+  }
+  const finished=status.complete&&(until==='finished'?STOPPED.includes(status.job_state)
+    :!!first&&(status.job_state!==first.job_state||status.printer_state!==first.printer_state));
+  return {until,finished,waited_seconds:Math.round((Date.now()-started)/1000),
+    initial_job_state:first?.job_state??null,initial_printer_state:first?.printer_state??null,
+    ...(unreachable?{unreachable_polls:unreachable}:{}),
+    ...(finished&&until==='finished'&&['wait_cleanup','wait_user_action'].includes(status.job_state)
+      ?{operator_action_needed:true}:{}),
+    status};
+}
 export async function handlePrinterMonitor(name,args={}){
   if(name==='printer_print_status')return readPrintStatus();
+  if(name==='printer_wait')return waitForPrinter(args);
   if(name==='printer_camera_snapshot')return readCameraSnapshot(args);
   if(name==='printer_camera_inventory')return selectedCameras(args,false);
   if(name==='printer_camera_snapshots')return selectedCameras(args,true);

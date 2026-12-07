@@ -26,6 +26,10 @@ const shared = {
   form: {type:'object', additionalProperties:{type:['string','number','boolean']}},
   files: {type:'array', items:{type:'object',properties:{field:{type:'string'},file_path:{type:'string'}},required:['field','file_path'],additionalProperties:false}}
 };
+const jobActions={pause:'pause',resume:'print',abort:'abort'};
+const queueActions=['delete_queued','move_to_top'];
+const jobShared={action:{type:'string',enum:[...Object.keys(jobActions),...queueActions]},
+  job_uuid:{type:'string',description:'Queued job UUID; required for delete_queued and move_to_top only.'}};
 function tool(name,description,properties,required,readOnlyHint) {
   return {name,description,inputSchema:{type:'object',properties,required,additionalProperties:false},
     annotations:{readOnlyHint,destructiveHint:!readOnlyHint,openWorldHint:true}};
@@ -38,7 +42,11 @@ export const printerApiTools = [
   tool('confirm_printer_api_write','Prepare a one-use five-minute confirmation bound to the exact documented write request and current printer state. Show the request and effect to the human and obtain specific approval before printer_api_write. Does not perform the write.',
     {...shared,method:{type:'string',enum:['POST','PUT','DELETE']}},['api','endpoint','method'],false),
   tool('printer_api_write','Execute an explicitly approved documented S5 write with its matching confirmation token. Includes motion, temperature, pause/abort/resume, jobs/materials/configuration/firmware/network operations. Do not invoke without the human approving the exact action. Auth pairing stores credentials in the OS credential store and needs approval on the printer display.',
-    {...shared,method:{type:'string',enum:['POST','PUT','DELETE']},confirmation_token:{type:'string'}},['api','endpoint','method','confirmation_token'],false)
+    {...shared,method:{type:'string',enum:['POST','PUT','DELETE']},confirmation_token:{type:'string'}},['api','endpoint','method','confirmation_token'],false),
+  tool('confirm_print_job_action','Prepare a one-use five-minute confirmation for a named print-job action: pause, resume or abort the active job, or delete_queued / move_to_top for one queued job (job_uuid from printer_status). Shows the job it applies to. Does not perform the action.',
+    jobShared,['action'],false),
+  tool('print_job_action','Execute the confirmed print-job action. abort ends the running print and delete_queued removes the job; neither can be undone. Do not invoke without the human approving this exact action and job.',
+    {...jobShared,confirmation_token:{type:'string'}},['action','confirmation_token'],false)
 ];
 
 function transport(args) {
@@ -108,7 +116,37 @@ function busyAllowed(request) {
     /^\/cluster-api\/v1\/print_jobs\/[^/]+\/action$/.test(request.path);
 }
 
-export async function handlePrinterApi(name,args) {
+// Named shortcuts over the same cataloged endpoints, confirmation and transport.
+async function handlePrintJobAction(name,args) {
+  const {action,job_uuid:uuid,confirmation_token:token}=args;
+  const queue=queueActions.includes(action);
+  if(!queue&&!jobActions[action])throw new Error('Unknown print-job action');
+  if(queue!==(uuid!==undefined)||(queue&&(typeof uuid!=='string'||!/^[\w-]{1,64}$/.test(uuid))))
+    throw new Error(queue?'Provide the job_uuid of one queued job':'pause, resume and abort act on the active job; omit job_uuid');
+  let request,job;
+  if(queue){
+    const jobs=await transport({path:specs.cluster.basePath+'/print_jobs/',method:'GET'});
+    if(jobs.http_status!==200||!Array.isArray(jobs.data))throw new Error('Cannot read the print queue; refusing queue change');
+    job=jobs.data.find(item=>item.uuid===uuid);
+    // Never let a queue shortcut touch the job that is printing.
+    if(!job||job.status!=='queued')throw new Error('That job is not waiting in the queue; read printer_status again');
+    request=action==='delete_queued'
+      ?{api:'cluster',endpoint:'/print_jobs/{uuid}',method:'DELETE',path_parameters:{uuid}}
+      :{api:'cluster',endpoint:'/print_jobs/{job_uuid}/action/move',method:'POST',path_parameters:{job_uuid:uuid},body:{to_position:0,list:'queued'}};
+  }else{
+    const active=await transport({path:'/api/v1/print_job',method:'GET'});
+    if(active.http_status!==200||!active.data?.state||active.data.state==='none')throw new Error('No active print job to '+action);
+    job=active.data;
+    request={api:'printer',endpoint:'/print_job/state',method:'PUT',body:{target:jobActions[action]}};
+  }
+  const described={action,job:{name:job.name??null,uuid:job.uuid??null,state:job.state??job.status??null}};
+  if(name==='confirm_print_job_action')
+    return {...described,...await handlePrinterApi('confirm_printer_api_write',request,{allowBusy:queue})};
+  return {...described,...await handlePrinterApi('printer_api_write',{...request,confirmation_token:token},{allowBusy:queue})};
+}
+
+export async function handlePrinterApi(name,args,{allowBusy=false}={}) {
+  if(name==='confirm_print_job_action'||name==='print_job_action')return handlePrintJobAction(name,args);
   if(name==='printer_api_catalog') {
     if(args.endpoint) {
       const spec=specs[args.api];
@@ -126,7 +164,7 @@ export async function handlePrinterApi(name,args) {
     return transport(request);
   }
   const current=await state();
-  if(current!=='idle' && !busyAllowed(request))throw new Error('Printer is busy; motion/configuration/upload writes are blocked. Pause/resume/abort require exact action confirmation.');
+  if(current!=='idle' && !allowBusy && !busyAllowed(request))throw new Error('Printer is busy; motion/configuration/upload writes are blocked. Pause/resume/abort require exact action confirmation.');
   const fingerprint=canonical(request);
   if(name==='confirm_printer_api_write') {
     const token=crypto.randomUUID();
