@@ -4,7 +4,8 @@ Target: Cura 5.14.0 (AppImage), external Node 20+ and external Python 3.10+.
 Cura supplies the plugin's Python/Qt libraries. No npm or pip package is needed.
 
 Live-tested on Debian 13 with XFCE and GNOME Keyring: plugin load, connection
-discovery, Cura reads, unpaired printer reads and a credential-store round trip.
+discovery, Cura reads, unpaired printer reads and printer pairing with the key
+kept in the keyring.
 Other distributions and keyring services follow the same interfaces but were not
 exercised. See [tested versions](TESTED.md).
 
