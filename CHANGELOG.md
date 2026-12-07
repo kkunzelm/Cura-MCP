@@ -7,6 +7,11 @@
   Linux walkthrough and client template.
 - Let a restarted Cura rebind the loopback port on Linux/macOS (no more
   "address already in use" for a minute after a quick restart).
+- Add `cura_diagnostics`, `cura_wait`, `cura_screenshot` with layer-range and
+  message-dismiss navigation, `export_ufp`, `undo`/`redo`, `printer_wait` and
+  named `print_job_action` tools; `set_settings` now rejects and rolls back
+  values Cura marks as errors. New plugin module `diagnostics.py`; reinstall the
+  plugin and restart Cura.
 - Start the UltiTuner helper with `python3` outside Windows and report a missing
   private configuration instead of a bare `APPDATA` error.
 

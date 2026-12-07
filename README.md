@@ -56,7 +56,7 @@ MCP client --stdio--> Node MCP server --loopback token--> Cura plugin --> Cura
 4. Begin with `cura_status` and `printer_api_catalog`. Writes require exact-action
    authorization and a matching short-lived confirmation token.
 
-See the [44-tool reference](docs/TOOLS.md), [tested versions](docs/TESTED.md),
+See the [50-tool reference](docs/TOOLS.md), [tested versions](docs/TESTED.md),
 [known shortcomings and TODOs](docs/KNOWN_ISSUES.md), and [security/privacy](SECURITY.md).
 These upstream repositories are particularly relevant to extending the bridge
 and investigating the printer hardware:

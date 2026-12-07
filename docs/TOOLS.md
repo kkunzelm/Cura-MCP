@@ -1,6 +1,6 @@
 # MCP tools
 
-There are 44 tools. The [complete local HTTP inventory](ENDPOINTS.csv) lists printer method/path operations. Read-only inspection of Cura
+There are 50 tools. The [complete local HTTP inventory](ENDPOINTS.csv) lists printer method/path operations. Read-only inspection of Cura
 uses an authenticated loopback POST internally to schedule work on Cura's main
 thread; it does not imply a printer write.
 
@@ -12,6 +12,7 @@ thread; it does not imply a printer write.
 | printer_camera_snapshot | Return one bounded webcam still as an inline MCP image |
 | printer_camera_inventory | Probe selected native camera indices, default 0 and 1 |
 | printer_camera_snapshots | Return labeled stills with partial-success handling |
+| printer_wait | Wait, bounded, for a job state change or for printing to stop |
 | ultituner_catalog | List optional extended operations and upstream license |
 | ultituner_inspect | Read firmware patterns/settings through pinned SSH |
 | confirm_ultituner_operation | Bind exact allowlisted operation to state/fingerprint |
@@ -29,12 +30,17 @@ thread; it does not imply a printer write.
 | printer_api_read | Read bounded supported GET endpoints |
 | confirm_printer_api_write | Prepare a one-use printer write confirmation |
 | printer_api_write | Execute the matching authorized printer write |
+| confirm_print_job_action | Bind pause/resume/abort or one queued-job delete/move-to-top |
+| print_job_action | Execute the matching authorized print-job action |
 | cura_inspect | Inspect Cura's configured machine, settings/scene/backend context |
 | cura_settings | Read effective global/extruder setting values |
 | cura_configuration | Inspect printer, material, core, intent, and profile choices |
 | cura_extensions | List extensions, native menus, packages and post-processing scripts |
 | cura_navigate | Open a supported Cura stage, tool, or dialog |
 | cura_snapshot | Capture a native PNG of the active plate |
+| cura_screenshot | Capture the Cura window as displayed, including the layer preview |
+| cura_diagnostics | Explain a blocked slice: setting errors, objects outside the plate, Cura messages |
+| cura_wait | Wait, bounded, for a slice, project load or project save |
 | cura_estimates | Read duration and material estimates for the active sliced plate |
 | cura_layers | Inspect layer markers, feature types and tool changes |
 | cura_comparison_status | Poll a slice comparison |
@@ -72,6 +78,36 @@ writes are blocked while busy; confirmed job pause/resume/abort and the narrow
 allowlisted operations still require explicit operator intent. The code does not
 create an independent human UI approval step: the MCP client/operator must honor
 the tool descriptions. A confirmation token alone is not evidence of human consent.
+
+## Slicing workflow helpers
+
+- `cura_wait` polls on the client's behalf for at most 120 seconds and returns
+  `finished:false` at the timeout. A slice counts as finished only when Cura
+  reports Done twice in a row, because Cura resets a stale Done shortly after a
+  change. A slice that cannot run returns `succeeded:false` with diagnostics.
+- `cura_diagnostics` lists error-state settings with the limits Cura validated
+  against, objects outside the build area and the messages currently visible.
+  Dismissed messages are not kept.
+- `set_settings` rejects values that Cura puts in an error state and restores
+  the previous values; nothing is changed. Values in a warning state are applied
+  and returned as `validation_warnings`.
+- `export_ufp` writes the active build plate's finished slice as a new `.ufp`
+  in the staging folder, with Cura's thumbnail and material profiles, through
+  Cura's own writer. It refuses while post-processing scripts are active, because
+  Cura applies those only in its own output path; use `export_gcode` then.
+- `cura_screenshot` returns the window as displayed. Choose the stage with
+  `cura_navigate`; with `view: preview`, `layer` and `minimum_layer` set the
+  displayed layer range (switch to preview first; the layer view loads its data
+  a moment later), and `view: dismiss_messages` closes pop-ups that cover
+  the model. Both change only what Cura displays.
+- `undo` and `redo` are `cura_operation` actions bound to the inspected scene.
+
+`printer_wait` polls every five seconds for at most ten minutes. An unreachable
+printer is never reported as finished. `print_job_action` covers pause, resume
+and abort of the active job and delete or move-to-top of one queued job; queue
+changes are allowed while another job prints but are refused for any job that
+is not in the queued state. They use the same confirmation and transport as
+`printer_api_write`.
 
 ## Save and Save As
 

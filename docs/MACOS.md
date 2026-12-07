@@ -37,7 +37,7 @@ python3 scripts/install_plugin.py --apply
 ```
 
 The first command shows the plan without writing. The second refuses when a known
-Cura process is running, stages four original plugin files, backs up an existing
+Cura process is running, stages the original plugin files, backs up an existing
 plugin outside the plugins directory and installs the new plugin. It does not
 copy a connection file, touch Keychain, install Node/Python, change profiles or
 start a print. Relaunch Cura once after installation.
