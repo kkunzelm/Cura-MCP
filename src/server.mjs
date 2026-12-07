@@ -313,6 +313,10 @@ async function handle(request) {
       if (request.params.name === 'cura_snapshot' && payload.image_png) {
         return {content:[{type:'image',mimeType:'image/png',data:payload.image_png}]};
       }
+      if (request.params.name === 'cura_screenshot' && payload.image_png) {
+        const {image_png, ...metadata} = payload;
+        return {content:[{type:'text',text:JSON.stringify(metadata)},{type:'image',mimeType:'image/png',data:image_png}],structuredContent:metadata};
+      }
       return {content:[{type:'text',text:JSON.stringify(payload,null,2)}],structuredContent:payload,isError:!!payload.error};
     }
     if (printerApiTools.some(tool => tool.name === request.params?.name)) {

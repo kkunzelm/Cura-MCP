@@ -11,7 +11,7 @@ ACTIONS = {"clear_scene", "center_objects", "merge_objects", "assign_extruder",
            "set_extruder_enabled", "select_objects", "group_objects", "ungroup_objects",
            "delete_objects", "duplicate_objects", "arrange_objects",
            "set_model_settings", "reset_model_settings", "set_mesh_type", "lay_flat", "export_mesh",
-           "scale_to_fit", *TRANSFORMS}
+           "scale_to_fit", "undo", "redo", *TRANSFORMS}
 MESH_TYPES = {"normal": "", "infill_mesh": "infill_mesh", "cutting_mesh": "cutting_mesh",
               "support_mesh": "support_mesh", "anti_overhang_mesh": "anti_overhang_mesh"}
 
@@ -199,6 +199,12 @@ def execute(action, payload, app, stack, root, nodes, selection, actions):
     if action == "arrange_objects":
         app.arrangeAll()
         return {"action": action, "scheduled": True}
+    if action in ("undo", "redo"):
+        history = app.getOperationStack()
+        if not (history.canUndo() if action == "undo" else history.canRedo()):
+            raise ValueError("Cura has nothing to " + action)
+        history.undo() if action == "undo" else history.redo()
+        return {"action": action, "can_undo": bool(history.canUndo()), "can_redo": bool(history.canRedo())}
     if action in ("assign_extruder", "set_extruder_enabled"):
         index = payload.get("extruder")
         if type(index) is not int or not 0 <= index < len(stack.extruderList):

@@ -8,12 +8,13 @@ const transforms=['move_objects','rotate_objects','scale_objects','mirror_object
 const sceneTargets=['center_objects','merge_objects','assign_extruder','select_objects','group_objects',
   'ungroup_objects','delete_objects','duplicate_objects','set_model_settings','reset_model_settings',
   'set_mesh_type','lay_flat','export_mesh','scale_to_fit',...transforms];
-const sceneActions=new Set(['clear_scene','set_extruder_enabled','arrange_objects',...sceneTargets]);
+const sceneActions=new Set(['clear_scene','set_extruder_enabled','arrange_objects','undo','redo',...sceneTargets]);
 const postActions=new Set(['add_griffin_pause','remove_post_processing_script']);
-const views=['prepare','preview','monitor','post_processing','marketplace','account_sign_in','move','scale','rotate','mirror'];
+const views=['prepare','preview','monitor','post_processing','marketplace','account_sign_in','move','scale','rotate','mirror','dismiss_messages'];
 const configurationKinds=['printer','material','core','quality','intent','custom_profile','create_profile',
   'update_profile','import_profile','export_profile'];
-const schema={action:{type:'string',enum:['set_settings','reset_settings','slice','export_gcode','save_project','set_configuration',
+const exportTypes={export_gcode:'.gcode',export_mesh:'.stl',export_ufp:'.ufp'};
+const schema={action:{type:'string',enum:['set_settings','reset_settings','slice','export_gcode','export_ufp','save_project','set_configuration',
     'compare_slices','manage_package','activate_extension_menu',...sceneActions,...postActions]},
   menu_item:{type:'string',description:'Exact native menu label reported by cura_extensions.'},
   variants:{type:'array',minItems:2,maxItems:5,items:{type:'object',required:['name','values'],additionalProperties:false,
@@ -49,9 +50,17 @@ export const curaApiTools=[
     {first_layer:{type:'integer',minimum:-1000},limit:{type:'integer',minimum:1,maximum:200}},[],true),
   tool('cura_estimates','Read current sliced duration and material estimates for the active plate.',{},[],true),
   tool('cura_snapshot','Capture a native isometric model image of the active build plate.',{},[],true),
+  tool('cura_screenshot','Capture the Cura main window as displayed, including the layer preview in the Preview stage and any visible dialogs or messages. Use cura_navigate first to choose the stage. Read-only.',
+    {max_width:{type:'integer',minimum:320,maximum:2560,default:1280}},[],true),
+  tool('cura_diagnostics','Explain why Cura cannot slice or flags the workspace: settings in an error state with their limits, objects outside the build area and the messages Cura currently shows. Read-only.',{},[],true),
+  tool('cura_wait','Wait up to timeout_seconds for a slice, project load or project save to finish instead of polling. Returns finished:false when still running. A slice that cannot run includes cura_diagnostics. Read-only.',
+    {operation:{type:'string',enum:['slice','project_load','project_save']},
+     operation_id:{type:'string',description:'Required for project_save; optional for project_load (default: latest).'},
+     timeout_seconds:{type:'integer',minimum:1,maximum:120,default:60}},['operation'],true),
   tool('cura_configuration','List configured printers, compatible materials and cores, quality presets, and custom profiles.',{},[],true),
   tool('cura_extensions','List active Cura plugins, stages, toolbar tools, and available and active post-processing scripts.',{},[],true),
-  tool('cura_navigate','Switch to a Cura stage, open Post Processing or Marketplace, or select a native transform tool. Does not edit the scene.',{view:{type:'string',enum:views}},['view'],false),
+  tool('cura_navigate','Switch to a Cura stage, open Post Processing or Marketplace, or select a native transform tool. Does not edit the scene. dismiss_messages closes the visible Cura pop-up messages (read them first with cura_diagnostics). With view preview, layer and minimum_layer set the displayed layer range for cura_screenshot.',
+    {view:{type:'string',enum:views},layer:{type:'integer',minimum:0,maximum:100000},minimum_layer:{type:'integer',minimum:0,maximum:100000}},['view'],false),
   tool('cura_inspect','Read the Cura machine, extruder states, scene object IDs and assignments, and slice state on its main thread.',{},[],true),
   tool('cura_settings','Read effective global or extruder settings. Omit keys to list available setting keys; provide at most 200 keys for values.',{keys:{type:'array',items:{type:'string'}},extruder:{type:'integer',minimum:0}},[],true),
   tool('confirm_cura_operation','Prepare a five-minute one-use confirmation for Cura settings, scene actions, slicing, G-code export or project save. Scene actions bind current object state. Show the changes before executing.',schema,['action'],false),
@@ -164,8 +173,10 @@ function normalized(args){
     request.keys.some(key=>typeof key!=='string'||!key)||
     (request.extruder!==undefined&&(!Number.isInteger(request.extruder)||request.extruder<0))))
     throw new Error('Provide 1 to 100 reset keys and an optional zero-based extruder');
-  if(['export_gcode','export_mesh'].includes(request.action)){
-    const extension=request.action==='export_gcode'?'.gcode':'.stl';
+  if(request.action==='export_ufp'&&Object.keys(request).some(key=>!['action','file_path'].includes(key)))
+    throw new Error('UFP export takes only file_path; it writes the active build plate');
+  if(exportTypes[request.action]){
+    const extension=exportTypes[request.action];
     if(typeof request.file_path!=='string'||!path.isAbsolute(request.file_path)||!request.file_path.toLowerCase().endsWith(extension))
       throw new Error(`Absolute ${extension} output path required`);
     const resolved=path.resolve(request.file_path);
@@ -192,17 +203,67 @@ function canonical(value){
   if(value && typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
   return JSON.stringify(value);
 }
+async function bridgeStatus(){
+  const c=JSON.parse(fs.readFileSync(connectionPath,'utf8'));
+  if(c.host!=='127.0.0.1' || !Number.isInteger(c.port) || !c.token)throw new Error('Invalid loopback connection');
+  const response=await fetch(`http://${c.host}:${c.port}/v1/status`,{headers:{'X-Cura-Bridge-Token':c.token},signal:AbortSignal.timeout(4000)});
+  if(!response.ok)throw new Error(`Cura bridge returned HTTP ${response.status}`);
+  return response.json();
+}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// Bounded polling on behalf of the client. interval/settle are parameters for tests only.
+export async function waitForCura(args,{interval=1000,settle=1500}={}){
+  const {operation,operation_id:id}=args,timeout=args.timeout_seconds??60;
+  if(!['slice','project_load','project_save'].includes(operation))throw new Error('operation must be slice, project_load or project_save');
+  if(!Number.isInteger(timeout)||timeout<1||timeout>120)throw new Error('timeout_seconds must be an integer from 1 to 120');
+  if(id!==undefined&&(typeof id!=='string'||!id))throw new Error('operation_id must be a non-empty string');
+  if(operation==='project_save'&&!id)throw new Error('project_save requires the operation_id returned by the save');
+  const started=Date.now(),deadline=started+timeout*1000;
+  const done=(finished,fields)=>({operation,finished,waited_seconds:Math.round((Date.now()-started)/100)/10,...fields});
+  let last={};
+  for(;;){
+    if(operation==='project_save'){
+      const job=await command('project_save_status',{operation_id:id});last={save:job};
+      if(job.status!=='running')return done(true,last);
+    }else if(operation==='project_load'){
+      const loads=(await bridgeStatus()).project_loads??[];
+      const job=id?loads.find(item=>item.operation_id===id):loads.at(-1);
+      if(!job)throw new Error('No matching project load; load a project first');
+      last={load:job};
+      if(job.status!=='running')return done(true,last);
+    }else{
+      const slice=(await bridgeStatus()).slice??{};last={slice};
+      if(['Error','Disabled'].includes(slice.backend_state))
+        return done(true,{...last,succeeded:false,diagnostics:await command('inspect_diagnostics',{})});
+      if(slice.backend_state==='Done'){
+        // Cura resets a stale Done shortly after a change; accept it only if it holds.
+        await sleep(settle);
+        const again=(await bridgeStatus()).slice??{};last={slice:again};
+        if(again.backend_state==='Done')return done(true,{...last,succeeded:true});
+        continue;
+      }
+    }
+    if(Date.now()+interval>deadline)return done(false,{...last,
+      detail:'Still running or not started at the timeout; call cura_wait again or inspect Cura.'});
+    await sleep(interval);
+  }
+}
 export async function handleCuraApi(name,args){
   if(name==='cura_comparison_status')return command('comparison_status',args);
   if(name==='cura_comparison_cancel')return command('cancel_comparison',args);
   if(name==='cura_layers')return command('inspect_layers',args);
   if(name==='cura_estimates')return command('inspect_estimates',{});
   if(name==='cura_snapshot')return command('snapshot',{});
+  if(name==='cura_screenshot')return command('screenshot',args);
+  if(name==='cura_diagnostics')return command('inspect_diagnostics',{});
+  if(name==='cura_wait')return waitForCura(args);
   if(name==='cura_configuration')return command('inspect_configuration',{});
   if(name==='cura_extensions')return command('inspect_extensions',{});
   if(name==='cura_navigate'){
     if(!views.includes(args.view))throw new Error('Unsupported Cura navigation target');
-    return command('navigate',{view:args.view});
+    for(const key of ['layer','minimum_layer'])if(args[key]!==undefined&&(args.view!=='preview'||!Number.isInteger(args[key])||args[key]<0||args[key]>100000))
+      throw new Error('layer and minimum_layer are whole numbers for the preview view only');
+    return command('navigate',{view:args.view,...(args.layer!==undefined?{layer:args.layer}:{}),...(args.minimum_layer!==undefined?{minimum_layer:args.minimum_layer}:{})});
   }
   if(name==='cura_inspect')return command('inspect',{});
   if(name==='cura_settings')return command('get_settings',args);

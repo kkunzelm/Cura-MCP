@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .project_io import path_info, plan_save, atomic_project_write
-from . import scene_ops, post_processing, configuration_ops, comparison, cloud_ops, project_load
+from . import scene_ops, post_processing, configuration_ops, comparison, cloud_ops, project_load, diagnostics
 
 from PyQt6.QtCore import QObject, QTimer, QUrl
 
@@ -44,7 +44,8 @@ class CuraMcpBridge(QObject, Extension):
                 'path_info', 'plan_project_save', 'save_project', 'project_save_status',
                 'inspect_extensions', 'navigate', 'inspect_configuration', 'set_configuration',
                 'inspect_estimates', 'inspect_layers', 'snapshot', 'compare_slices',
-                'comparison_status', 'cancel_comparison', 'manage_package', 'activate_extension_menu'} | scene_ops.ACTIONS | post_processing.ACTIONS | cloud_ops.ACTIONS
+                'comparison_status', 'cancel_comparison', 'manage_package', 'activate_extension_menu',
+                'inspect_diagnostics', 'screenshot', 'export_ufp'} | scene_ops.ACTIONS | post_processing.ACTIONS | cloud_ops.ACTIONS
 
     def __init__(self, parent=None):
         QObject.__init__(self, parent)
@@ -326,12 +327,19 @@ class CuraMcpBridge(QObject, Extension):
             if not buffer.open(QIODevice.OpenModeFlag.WriteOnly) or not image.save(buffer, 'PNG'):
                 raise ValueError('Cura could not encode the build plate snapshot')
             return {'image_png': base64.b64encode(bytes(data)).decode('ascii')}
-        if action in {'inspect_extensions', 'navigate', 'inspect', 'export_gcode'} | post_processing.ACTIONS:
+        if action == 'screenshot':
+            return diagnostics.screenshot(app, payload)
+        if action == 'inspect_diagnostics':
+            from UM.Scene.Iterator.DepthFirstIterator import DepthFirstIterator
+            return diagnostics.inspect(app, stack, list(DepthFirstIterator(app.getController().getScene().getRoot())))
+        if action in {'inspect_extensions', 'navigate', 'inspect', 'export_gcode', 'export_ufp'} | post_processing.ACTIONS:
             from UM.PluginRegistry import PluginRegistry
             registry = PluginRegistry.getInstance()
             active_plugins = registry.getActivePlugins()
             processor = (registry.getPluginObject('PostProcessingPlugin')
                          if 'PostProcessingPlugin' in active_plugins else None)
+        if action == 'export_ufp':
+            return diagnostics.export_ufp(app, processor, payload.get('file_path'))
         if action == 'inspect_extensions':
             controller = app.getController()
             current = controller.getActiveStage()
@@ -348,7 +356,7 @@ class CuraMcpBridge(QObject, Extension):
                     'active_stage': current.getId() if current else None,
                     'tools': sorted(controller.getAllTools()),
                     'navigation': ['prepare', 'preview', 'monitor', 'post_processing', 'marketplace', 'account_sign_in',
-                                   'move', 'scale', 'rotate', 'mirror'],
+                                   'move', 'scale', 'rotate', 'mirror', 'dismiss_messages'],
                     'post_processing': post_processing.inspect(processor, stack) if processor else None}
         if action == 'navigate':
             controller = app.getController()
@@ -356,6 +364,12 @@ class CuraMcpBridge(QObject, Extension):
             stages = {'prepare': 'PrepareStage', 'preview': 'PreviewStage', 'monitor': 'MonitorStage'}
             tools = {'move': 'TranslateTool', 'scale': 'ScaleTool',
                      'rotate': 'RotateTool', 'mirror': 'MirrorTool'}
+            if view == 'dismiss_messages':
+                # Display only: closes the pop-ups that would cover a screenshot.
+                visible = list(app.getVisibleMessages())
+                for message in visible:
+                    message.hide()
+                return {'view': view, 'dismissed': [diagnostics.plain(m.getTitle() or m.getText(), 120) for m in visible]}
             if view == 'post_processing' and processor:
                 processor.showPopup()
             elif view == 'marketplace' and 'Marketplace' in active_plugins:
@@ -377,6 +391,9 @@ class CuraMcpBridge(QObject, Extension):
                     raise ValueError('Cura did not activate the requested toolbar tool')
             else:
                 raise ValueError('Requested Cura view or toolbar tool is unavailable')
+            if payload.get('layer') is not None or payload.get('minimum_layer') is not None:
+                return {'view': view, 'requested': True,
+                        **diagnostics.show_layers(controller, payload.get('layer'), payload.get('minimum_layer'))}
             return {'view': view, 'requested': True}
         if action in post_processing.ACTIONS:
             if not processor:
@@ -446,10 +463,22 @@ class CuraMcpBridge(QObject, Extension):
                 if stack.getProperty(key, 'type') == 'category':
                     raise ValueError('Cannot write a setting category')
             previous = {key: stack.getProperty(key, 'value') for key in values}
+            overrides = {key: stack.userChanges.getProperty(key, 'value') for key in values
+                         if stack.userChanges.getInstance(key) is not None}
             for key, value in values.items():
                 stack.userChanges.setProperty(key, 'value', value)
+            errors, warnings = diagnostics.validate_changes(stack, values)
+            if errors:
+                # Cura would refuse to slice; put back exactly what was there before.
+                for key in values:
+                    if key in overrides:
+                        stack.userChanges.setProperty(key, 'value', overrides[key])
+                    else:
+                        stack.userChanges.removeInstance(key)
+                raise ValueError('Cura rejects these values; nothing was changed: ' + json.dumps(errors, default=str))
             return {'updated': list(values), 'previous_values': previous,
-                    'values': {key: stack.getProperty(key, 'value') for key in values}}
+                    'values': {key: stack.getProperty(key, 'value') for key in values},
+                    'validation_warnings': warnings}
         if action == 'slice':
             app.getBackend().slice()
             return {'requested': True, 'detail': 'Slicing requested; inspect backend state before exporting.'}
