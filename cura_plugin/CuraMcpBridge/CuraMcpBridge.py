@@ -19,8 +19,14 @@ from UM.Resources import Resources
 
 
 class ExclusiveLoopbackServer(ThreadingHTTPServer):
-    """Prevent competing Windows Cura instances from sharing one bridge port."""
-    allow_reuse_address = False
+    """Prevent competing Cura instances from sharing one bridge port.
+
+    Windows needs SO_EXCLUSIVEADDRUSE and must not set SO_REUSEADDR, which there
+    lets a second process bind the same port. On POSIX SO_REUSEADDR never allows
+    two listeners; it only permits rebinding while old connections linger in
+    TIME_WAIT, without which a quick Cura restart cannot reopen the port.
+    """
+    allow_reuse_address = os.name != 'nt'
 
     def server_bind(self):
         if os.name == 'nt':
