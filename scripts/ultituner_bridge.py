@@ -115,7 +115,8 @@ def main():
  request=json.load(sys.stdin)
  config_path=os.environ.get('CURA_ULTITUNER_CONFIG')
  if not config_path:
-  paths=[Path(os.environ['APPDATA'])/'cura'/v/'ultituner-mcp.json' for v in ['5.14','5.13']]
+  # Windows-only discovery; elsewhere APPDATA is unset and CURA_ULTITUNER_CONFIG is required.
+  paths=[Path(os.environ['APPDATA'])/'cura'/v/'ultituner-mcp.json' for v in ['5.14','5.13']] if os.environ.get('APPDATA') else []
   config_path=next((p for p in paths if p.exists()),None)
  if not config_path:raise RuntimeError('UltiTuner private transport configuration is not installed')
  config=json.loads(Path(config_path).read_text(encoding='utf-8-sig'))

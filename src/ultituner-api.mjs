@@ -21,7 +21,7 @@ const catalog={upstream:'https://github.com/SmithyAT/UltiTuner',license:'MIT; Co
 export function invokeHelper(payload){
  return new Promise((resolve,reject)=>{
   const script=process.env.CURA_ULTITUNER_HELPER_PATH||path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../scripts/ultituner_bridge.py');
-  const child=spawn(process.env.CURA_MCP_PYTHON||'python',[script],{windowsHide:true,stdio:['pipe','pipe','pipe']});let out='',err='',settled=false;
+  const child=spawn(process.env.CURA_MCP_PYTHON||(process.platform==='win32'?'python':'python3'),[script],{windowsHide:true,stdio:['pipe','pipe','pipe']});let out='',err='',settled=false;
   const done=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);error?reject(error):resolve(value);};
   const timer=setTimeout(()=>{child.kill();done(Error('UltiTuner helper timed out; inspect state before retrying a write.'));},payload.operation==='capture_av'?180000:45000);
   child.stdout.on('data',b=>{out+=b;if(out.length>512*1024){child.kill();done(Error('UltiTuner response exceeds limit'));}});
